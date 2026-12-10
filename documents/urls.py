@@ -1,10 +1,15 @@
 from django.urls import path
 
 from . import views
+from . import planning_views
 
 app_name = "documents"
 
 urlpatterns = [
+    path("planning/", planning_views.planning_page, name="planning"),
+    path("planning/manage/", planning_views.planning_manage, name="planning_manage"),
+    path("planning/employees/<int:employee_id>/", planning_views.planning_page, name="planning_employee"),
+    path("planning/orders/<int:pk>/", planning_views.planning_order, name="planning_order"),
     path("", views.dashboard, name="dashboard"),
     path("password-reset/", views.password_reset_request, name="password_reset_request"),
     path("password-reset/confirm/", views.password_reset_confirm, name="password_reset_confirm"),

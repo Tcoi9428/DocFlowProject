@@ -614,18 +614,63 @@ def return_for_revision(task, user, responsible=None, comment="", request=None):
     )
 
 
+def _prepare_revision_uploads(document, uploaded_files, replacements):
+    files = list(uploaded_files) if isinstance(uploaded_files, (list, tuple)) else ([uploaded_files] if uploaded_files else [])
+    replacements = replacements or {}
+    try:
+        ids = [int(pk) for pk in replacements]
+    except (TypeError, ValueError):
+        raise ValueError("Некорректный список заменяемых вложений.")
+    if len(ids) != len(set(ids)):
+        raise ValueError("Одно вложение нельзя заменить дважды.")
+    current = {item.pk: item for item in document.attachments.select_for_update().filter(
+        pk__in=ids, replaced_by__isnull=True,
+    )}
+    if len(current) != len(ids):
+        raise ValueError("Одно из вложений уже заменено или не относится к этому документу. Обновите страницу.")
+    batch = [(None, uploaded_file) for uploaded_file in files]
+    batch.extend((current[int(pk)], uploaded_file) for pk, uploaded_file in replacements.items())
+    if not batch:
+        raise ValueError("Приложите файлы новой версии документа.")
+    if len(batch) > 20:
+        raise ValueError("В одном ответе можно загрузить до 20 файлов.")
+    for _, uploaded_file in batch:
+        if not uploaded_file or not uploaded_file.size:
+            raise ValueError("Исправленный файл не должен быть пустым.")
+        if uploaded_file.size > settings.MAX_UPLOAD_SIZE:
+            raise ValueError(f"Размер файла {uploaded_file.name} превышает допустимый.")
+    return batch
+
+
+def _store_revision_uploads(document, user, remark, batch):
+    attachments = []
+    try:
+        for previous, uploaded_file in batch:
+            attachment = create_document_attachment(document, user, uploaded_file)
+            attachments.append(attachment)
+            if previous:
+                previous.replaced_by = attachment
+                previous.save(update_fields=["replaced_by", "updated_at"])
+        remark.resolution_attachments.set(attachments)
+    except Exception:
+        # Database rollback does not remove files already written to storage.
+        for attachment in attachments:
+            attachment.file.delete(save=False)
+        raise
+    return attachments
+
+
 @transaction.atomic
-def resubmit_sequential_approval(document, user, correction, uploaded_file, request=None):
+def resubmit_sequential_approval(document, user, correction, uploaded_file, request=None, replacements=None):
     document = Document.objects.select_for_update().get(pk=document.pk)
     if _document_route_type(document) == ApprovalRoute.PARALLEL or document.status != Document.RETURNED:
         raise ValueError("Документ не находится на последовательной доработке.")
     if not user.is_superuser and document.responsible_id != user.pk:
         raise ValueError("Ответить на замечание может только ответственный пользователь.")
     correction = correction.strip()
-    if not correction or not uploaded_file:
+    if not correction:
         raise ValueError("Опишите внесенные корректировки и приложите файл новой версии.")
-    if uploaded_file.size > settings.MAX_UPLOAD_SIZE:
-        raise ValueError("Размер файла превышает допустимый.")
+    batch = _prepare_revision_uploads(document, uploaded_file, replacements)
 
     previous_task = document.approval_tasks.filter(
         status=ApprovalTask.RETURNED, approver_id=document.revision_requested_by_id,
@@ -650,7 +695,9 @@ def resubmit_sequential_approval(document, user, correction, uploaded_file, requ
     ])
     # Keep the returned task: the revision history references it.
     start_approval(document, user, request, preserve_history=True)
-    attachment = create_document_attachment(document, user, uploaded_file)
+    attachments = _store_revision_uploads(document, user, remark, batch)
+    attachment = attachments[0]
+    file_names = "; ".join(item.original_name for item in attachments)
     remark.status = RevisionRequest.RESOLVED
     remark.resolution_comment = correction
     remark.resolved_by = user
@@ -660,20 +707,22 @@ def resubmit_sequential_approval(document, user, correction, uploaded_file, requ
     remark.save()
     DocumentComment.objects.create(
         document=document, author=user,
-        text=f"Ответ по замечанию: {correction}\nФайл версии {document.version}: {attachment.original_name}",
+        text=f"Ответ по замечанию: {correction}\nФайлы версии {document.version}: {file_names}",
     )
     log_action(user, document, AuditLog.UPDATE,
-               f"Замечание устранено. Создана версия {document.version}: {attachment.original_name}.", request)
+               f"Замечание устранено. Создана версия {document.version}: {file_names}.", request)
     return attachment
 
 
 @transaction.atomic
-def resubmit_parallel_approval(document, user, revision_request, correction, uploaded_file, request=None):
+def resubmit_parallel_approval(document, user, revision_request, correction, uploaded_file, request=None, replacements=None):
     document = Document.objects.select_for_update().select_related("author", "responsible").get(pk=document.pk)
     if _document_route_type(document) != ApprovalRoute.PARALLEL:
         raise ValueError("Повторная параллельная отправка доступна только для параллельного маршрута.")
     if document.status != Document.RETURNED:
         raise ValueError("Документ не находится на доработке.")
+    if not user.is_superuser and document.responsible_id != user.pk:
+        raise ValueError("Ответить на замечание может только ответственный пользователь.")
 
     revision_request = (
         document.revision_requests.select_for_update()
@@ -692,8 +741,7 @@ def resubmit_parallel_approval(document, user, revision_request, correction, upl
     correction = correction.strip()
     if not correction:
         raise ValueError("Опишите внесенные корректировки по замечанию.")
-    if not uploaded_file:
-        raise ValueError("Приложите файл новой версии документа.")
+    batch = _prepare_revision_uploads(document, uploaded_file, replacements)
 
     participants = {document.author_id: document.author}
     if document.responsible_id:
@@ -726,12 +774,9 @@ def resubmit_parallel_approval(document, user, revision_request, correction, upl
         document_version=document.version,
         updated_at=now,
     )
-    attachment = create_document_attachment(
-        document,
-        user,
-        uploaded_file,
-        document_version=document.version,
-    )
+    attachments = _store_revision_uploads(document, user, revision_request, batch)
+    attachment = attachments[0]
+    file_names = "; ".join(item.original_name for item in attachments)
 
     revision_request.status = RevisionRequest.RESOLVED
     revision_request.resolution_comment = correction
@@ -775,7 +820,7 @@ def resubmit_parallel_approval(document, user, revision_request, correction, upl
     correction_summary = (
         f"Замечание {user_identity(revision_request.requested_by)}: {revision_request.comment}\n"
         f"Ответ: {correction}\n"
-        f"Файл версии {document.version}: {attachment.original_name}"
+        f"Файлы версии {document.version}: {file_names}"
     )
     DocumentComment.objects.create(
         document=document,
@@ -791,7 +836,7 @@ def resubmit_parallel_approval(document, user, revision_request, correction, upl
         AuditLog.UPDATE,
         (
             f"Замечание пользователя {user_identity(revision_request.requested_by)} устранено. "
-            f"Создана версия {document.version} и приложен файл {attachment.original_name}."
+            f"Создана версия {document.version} и приложены файлы {file_names}."
         ),
         request,
     )

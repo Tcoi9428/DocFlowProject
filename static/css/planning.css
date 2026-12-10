@@ -1,0 +1,48 @@
+.planning-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.planning-heading h1 { font-size: 26px; margin: 0 0 12px; }
+.planning-tabs { display: flex; gap: 24px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 16px 0; }
+.planning-tabs a { padding: 12px 0; color: var(--muted); border-bottom: 3px solid transparent; }
+.planning-tabs a[aria-current] { color: var(--text); border-color: var(--accent); font-weight: 600; }
+.planning-period-form { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.planning-period-form p { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.planning-period-form input[type=number] { width: 110px; }
+.planning-period-form input, .planning-period-form select { min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: white; color: var(--text); font: inherit; }
+.planning-period-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.planning-period-summary h2 { font-size: 18px; margin: 0; }
+.planning-editor, .planning-team, .planning-launch { padding: 24px 0; }
+.planning-editor h2, .planning-team h2, .planning-launch h2 { font-size: 20px; margin: 0 0 12px; }
+.planning-editor .form, .planning-launch .form { max-width: 900px; }
+.planning-task-row, .planning-report-row { padding: 12px 0; }
+.planning-task-row label { display: block; margin-bottom: 8px; font-weight: 600; }
+.planning-task-input { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: start; gap: 8px; }
+.planning-task-input textarea, .planning-report-row textarea { width: 100%; resize: vertical; min-height: 88px; }
+.planning-icon { width: 40px; height: 40px; padding: 0; font-size: 24px; border-radius: 4px; flex: none; }
+.planning-editor-actions, .planning-coordinator-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin: 16px 0; }
+.planning-muted { color: var(--muted); }
+.planning-status { display: inline-block; font-size: 13px; line-height: 1.5; background: transparent; }
+.planning-status.success { color: #236b3c; background: transparent; }
+.planning-status.warning { color: #925407; }
+.planning-status.missing { color: #b42318; }
+.planning-table-wrap { width: 100%; overflow-x: auto; }
+.planning-table { width: 100%; min-width: 720px; border-collapse: collapse; background: white; }
+.planning-table th, .planning-table td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.planning-table th { font-size: 13px; color: var(--muted); }
+.planning-table td:first-child { min-width: 200px; }
+.planning-table small { display: block; margin-top: 4px; color: var(--muted); }
+.planning-totals { display: flex; gap: 40px; flex-wrap: wrap; margin: 24px 0; }
+.planning-totals dt { color: var(--muted); }
+.planning-totals dd { margin: 6px 0 0; font-size: 28px; font-weight: 600; }
+.planning-task-list { padding-left: 24px; max-width: 900px; }
+.planning-task-list li { padding: 10px 0; white-space: normal; overflow-wrap: anywhere; }
+.planning-report-row { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.planning-report-row h3 { font-size: 15px; margin: 0; }
+.planning-report-row p { white-space: normal; overflow-wrap: anywhere; }
+.planning-empty { padding: 32px 0; }
+.planning-empty h2 { font-size: 20px; }
+@media (max-width: 600px) {
+    .planning-heading h1 { font-size: 22px; }
+    .planning-tabs { gap: 8px 18px; }
+    .planning-tabs a { max-width: 100%; overflow-wrap: anywhere; }
+    .planning-totals { gap: 18px; }
+    .planning-period-form input, .planning-period-form select { max-width: 100%; }
+}

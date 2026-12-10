@@ -55,6 +55,9 @@
                 <a class="{% if request.resolver_match.url_name == 'archive' %}active{% endif %}" href="{% url 'documents:archive' %}">
                     <span class="nav-icon"><svg><use href="#icon-archive"></use></svg></span> Архив
                 </a>
+                <a class="{% if '/planning/' in request.path %}active{% endif %}" href="{% url 'documents:planning' %}">
+                    <span class="nav-icon"><svg><use href="#icon-journal"></use></svg></span> Планы и отчёты
+                </a>
                 {% if user.is_staff %}
                     <a href="/admin/">
                         <span class="nav-icon"><svg><use href="#icon-settings"></use></svg></span> Администрирование

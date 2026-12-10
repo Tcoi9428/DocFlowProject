@@ -469,6 +469,22 @@ class CommentForm(forms.ModelForm):
         widgets = {"text": forms.Textarea(attrs={"rows": 3, "placeholder": "Добавить комментарий"})}
 
 
+class MultipleRevisionFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleRevisionFileField(forms.FileField):
+    widget = MultipleRevisionFileInput
+
+    def clean(self, data, initial=None):
+        if not data:
+            return []
+        files = data if isinstance(data, (list, tuple)) else [data]
+        if len(files) > 20:
+            raise ValidationError("В одном ответе можно загрузить до 20 файлов.")
+        return [super(MultipleRevisionFileField, self).clean(item, initial) for item in files]
+
+
 class RevisionCorrectionForm(forms.Form):
     corrections = forms.CharField(
         label="Ответ по замечанию",
@@ -479,17 +495,70 @@ class RevisionCorrectionForm(forms.Form):
             }
         ),
     )
-    file = forms.FileField(
-        label="Новая версия документа",
-        help_text="Приложите файл с внесенными изменениями.",
+    file = MultipleRevisionFileField(
+        label="Дополнительные исправленные документы", required=False,
+    )
+    replace_attachments = forms.ModelMultipleChoiceField(
+        label="Заменяемые вложения", queryset=Attachment.objects.none(), required=False,
+        widget=forms.CheckboxSelectMultiple,
     )
 
+    def __init__(self, *args, document=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.current_attachments = list(document.attachments.filter(replaced_by__isnull=True)) if document else []
+        self.fields["replace_attachments"].queryset = Attachment.objects.filter(
+            pk__in=[attachment.pk for attachment in self.current_attachments],
+        )
+        for attachment in self.current_attachments:
+            self.fields[f"replacement_{attachment.pk}"] = forms.FileField(required=False, label="Исправленный файл")
+
+    @property
+    def replacement_rows(self):
+        selected = [str(pk) for pk in self.selected_replacement_ids()]
+        return [{"attachment": attachment, "field": self[f"replacement_{attachment.pk}"],
+                 "selected": str(attachment.pk) in selected} for attachment in self.current_attachments]
+
+    def selected_replacement_ids(self):
+        values = self["replace_attachments"].value() or []
+        return values if isinstance(values, (list, tuple)) else [values]
+
     def clean_file(self):
-        uploaded_file = self.cleaned_data.get("file")
-        if uploaded_file and uploaded_file.size > settings.MAX_UPLOAD_SIZE:
-            max_size_mb = settings.MAX_UPLOAD_SIZE // 1024 // 1024
-            raise ValidationError(f"Размер файла больше {max_size_mb} МБ.")
-        return uploaded_file
+        files = self.cleaned_data.get("file", [])
+        for uploaded_file in files:
+            self.validate_size(uploaded_file)
+        return files
+
+    @staticmethod
+    def validate_size(uploaded_file):
+        if uploaded_file.size > settings.MAX_UPLOAD_SIZE:
+            raise ValidationError(f"Размер файла {uploaded_file.name} больше {settings.MAX_UPLOAD_SIZE // 1024 // 1024} МБ.")
+
+    def clean(self):
+        data = super().clean()
+        selected = data.get("replace_attachments", [])
+        if self.is_bound:
+            ids = self.selected_replacement_ids()
+            if len(ids) != len(set(ids)):
+                raise ValidationError("Одно вложение нельзя заменить дважды в одном ответе.")
+        replacements = {}
+        selected_ids = {attachment.pk for attachment in selected}
+        for attachment in self.current_attachments:
+            uploaded_file = data.get(f"replacement_{attachment.pk}")
+            if attachment.pk in selected_ids:
+                if not uploaded_file:
+                    self.add_error(f"replacement_{attachment.pk}", "Выберите новую редакцию этого вложения.")
+                else:
+                    self.validate_size(uploaded_file)
+                    replacements[attachment.pk] = uploaded_file
+            elif uploaded_file:
+                raise ValidationError("Для исправленного файла отметьте заменяемое вложение.")
+        files = data.get("file", [])
+        if len(files) + len(replacements) > 20:
+            raise ValidationError("В одном ответе можно загрузить до 20 файлов.")
+        if not files and not replacements:
+            raise ValidationError("Опишите внесенные корректировки и приложите файл новой версии: выберите заменяемые вложения или добавьте новые файлы.")
+        data["replacements"] = replacements
+        return data
 
 
 class ParallelRevisionCorrectionForm(RevisionCorrectionForm):

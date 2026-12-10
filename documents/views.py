@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import user_passes_test
 from django.contrib.auth.models import User
 from django.http import FileResponse, Http404, JsonResponse
 from django.db.models import Count, Q
+from django.db import transaction
 from django.forms import HiddenInput
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -798,12 +799,21 @@ def document_detail(request, pk):
             "revision_requests__resolved_by__userprofile",
             "revision_requests__approval_task",
             "revision_requests__resolution_attachment",
+            "revision_requests__resolution_attachments",
+            "revision_requests__resolution_attachments__previous_versions",
         ),
         pk=pk,
     )
     comment_form = CommentForm()
     attachment_form = AttachmentForm()
-    revision_form = RevisionCorrectionForm()
+    revision_form = RevisionCorrectionForm(document=document)
+    attachments = list(document.attachments.all())
+    protected_ids = set(document.attachments.filter(
+        Q(replaced_by__isnull=False) | Q(previous_versions__isnull=False)
+        | Q(revision_resolutions__isnull=False) | Q(resolved_revision_requests__isnull=False)
+    ).values_list("pk", flat=True))
+    for attachment in attachments:
+        attachment.can_delete = attachment.pk not in protected_ids
     open_revision_requests = list(
         document.revision_requests.filter(status=RevisionRequest.OPEN).order_by("created_at", "id")
     )
@@ -826,6 +836,7 @@ def document_detail(request, pk):
             {
                 "revision_request": revision_request,
                 "form": ParallelRevisionCorrectionForm(
+                    document=document,
                     initial={"revision_request_id": revision_request.pk},
                     auto_id=f"id_revision_{revision_request.pk}_%s",
                 ),
@@ -844,6 +855,8 @@ def document_detail(request, pk):
             "comment_form": comment_form,
             "attachment_form": attachment_form,
             "revision_form": revision_form,
+            "current_attachments": [attachment for attachment in attachments if attachment.replaced_by_id is None],
+            "archived_attachments": [attachment for attachment in attachments if attachment.replaced_by_id is not None],
             "open_revision_requests": open_revision_requests,
             "resolved_revision_requests": resolved_revision_requests,
             "parallel_revision_items": parallel_revision_items,
@@ -941,7 +954,7 @@ def resubmit_after_revision(request, pk):
 
     if request.method == "POST":
         if document.approval_route_type == ApprovalRoute.PARALLEL:
-            form = ParallelRevisionCorrectionForm(request.POST, request.FILES)
+            form = ParallelRevisionCorrectionForm(request.POST, request.FILES, document=document)
             if form.is_valid():
                 revision_request = document.revision_requests.filter(
                     pk=form.cleaned_data["revision_request_id"],
@@ -958,6 +971,7 @@ def resubmit_after_revision(request, pk):
                         form.cleaned_data["corrections"],
                         form.cleaned_data["file"],
                         request,
+                        replacements=form.cleaned_data["replacements"],
                     )
                     document.refresh_from_db(fields=["version", "status"])
                     if document.status == Document.RETURNED:
@@ -976,22 +990,23 @@ def resubmit_after_revision(request, pk):
             else:
                 messages.error(
                     request,
-                    "Опишите внесенные корректировки и приложите файл новой версии.",
+                    " ".join(str(error) for errors in form.errors.values() for error in errors),
                 )
             return redirect("documents:detail", pk=document.pk)
 
-        form = RevisionCorrectionForm(request.POST, request.FILES)
+        form = RevisionCorrectionForm(request.POST, request.FILES, document=document)
         if form.is_valid():
             try:
                 resubmit_sequential_approval(
                     document, request.user, form.cleaned_data["corrections"],
                     form.cleaned_data["file"], request,
+                    replacements=form.cleaned_data["replacements"],
                 )
                 messages.success(request, "Корректировки сохранены, документ повторно отправлен на согласование.")
             except ValueError as exc:
                 messages.error(request, str(exc))
             return redirect("documents:detail", pk=document.pk)
-        messages.error(request, "Опишите внесенные корректировки и приложите файл новой версии.")
+        messages.error(request, " ".join(str(error) for errors in form.errors.values() for error in errors))
     return redirect("documents:detail", pk=document.pk)
 
 
@@ -1031,8 +1046,9 @@ def download_attachment(request, pk, attachment_id):
 
 
 @login_required
+@transaction.atomic
 def delete_attachment(request, pk, attachment_id):
-    document = get_object_or_404(visible_documents_for(request.user), pk=pk)
+    document = get_object_or_404(visible_documents_for(request.user).select_for_update(), pk=pk)
     attachment = get_object_or_404(Attachment, pk=attachment_id, document=document)
     can_delete = request.user.is_superuser or (
         document.status == Document.DRAFT and document.author_id == request.user.id
@@ -1043,6 +1059,10 @@ def delete_attachment(request, pk, attachment_id):
         messages.error(request, "Нет прав на удаление вложения.")
         return redirect("documents:detail", pk=document.pk)
     if request.method == "POST":
+        if (attachment.replaced_by_id or attachment.previous_versions.exists()
+                or attachment.revision_resolutions.exists() or attachment.resolved_revision_requests.exists()):
+            messages.error(request, "Файл связан с историей исправлений. Для новой редакции используйте ответ на замечание.")
+            return redirect("documents:detail", pk=document.pk)
         original_name = attachment.original_name
         if attachment.file:
             attachment.file.delete(save=False)

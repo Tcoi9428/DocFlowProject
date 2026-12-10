@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load static user_display %}
+{% block title %}Планы и отчёты | DocFlow{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/planning.css' %}?v=1">
+<script src="{% static 'js/planning.js' %}?v=1" defer></script>
+<div class="planning-heading">
+    <h1>Планы и отчёты</h1>
+    {% if can_manage %}<a href="{% url 'documents:planning_manage' %}{% if period %}?month={{ period.month }}&amp;year={{ period.year }}{% endif %}">Контроль заполнения</a>{% endif %}
+</div>
+<nav class="planning-tabs" aria-label="Вид данных">
+    <a {% if tab == 'plan' %}aria-current="page"{% endif %} href="?tab=plan&amp;month={{ selection.month.value }}&amp;year={{ selection.year.value }}">Заполнить план работы на период</a>
+    <a {% if tab == 'report' %}aria-current="page"{% endif %} href="?tab=report&amp;month={{ selection.month.value }}&amp;year={{ selection.year.value }}">Заполнить отчёт о работе за период</a>
+</nav>
+<form method="get" class="planning-period-form">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    {{ selection.as_p }}<button type="submit">Выбрать период</button>
+</form>
+{% if period %}
+<div class="planning-period-summary">
+    <strong>{{ period_label|capfirst }}</strong>
+    <span>Первоначальный срок: {{ period.original_deadline|date:"d.m.Y H:i" }}</span>
+    {% if period.deadline != period.original_deadline %}<span>Продлён до {{ period.deadline|date:"d.m.Y H:i" }}</span>{% endif %}
+    {% if period.order_generated_at %}<span class="planning-status success">Приказ сформирован · план зафиксирован</span>
+    {% elif period.accepts_plans %}<span class="planning-status success">Сбор планов открыт</span>
+    {% else %}<span class="planning-status warning">Сбор планов завершён</span>{% endif %}
+</div>
+{% for error in errors %}<div role="alert" class="message error">{{ error }}</div>{% endfor %}
+{% if employee_view %}<p><a href="{% url 'documents:planning' %}?month={{ period.month }}&amp;year={{ period.year }}&amp;tab={{ tab }}">← Мой план и сотрудники</a></p>{% endif %}
+{% if plan %}
+<section class="planning-editor">
+    <h2>{% if employee_view %}{{ plan.full_name }}{% elif tab == 'plan' %}Мой план{% else %}Мой отчёт{% endif %}</h2>
+    <p class="planning-muted">{{ plan.full_name }} · {{ plan.position|default:"Должность не указана" }} · {{ plan.department_name }}</p>
+    {% if plan.submitted_at %}<p>План сохранён {{ plan.submitted_at|date:"d.m.Y H:i" }}{% if plan.edited_by %} · {{ plan.edited_by|user_name }}{% endif %}
+        {% if plan.submitted_late %}<span class="planning-status warning">После установленного срока</span>{% endif %}</p>{% endif %}
+    {% if tab == 'plan' %}
+        {% if can_plan %}
+        <form method="post" class="form" data-task-editor>
+            {% csrf_token %}<input type="hidden" name="revision" value="{{ plan.revision }}">
+            {{ task_set.management_form }}{{ task_set.non_form_errors }}
+            <div data-task-rows>
+            {% for form in task_set %}<div class="planning-task-row" data-task-row>
+                <label for="{{ form.text.id_for_label }}">Задача <span data-task-number>{{ forloop.counter }}</span></label>
+                <div class="planning-task-input">{{ form.text }}<button type="button" class="planning-icon" data-remove-task title="Удалить задачу" aria-label="Удалить задачу">×</button></div>
+                {{ form.text.errors }}
+            </div>{% endfor %}
+            </div>
+            <template data-task-template><div class="planning-task-row" data-task-row>
+                <label for="{{ task_set.empty_form.text.id_for_label }}">Задача <span data-task-number></span></label>
+                <div class="planning-task-input">{{ task_set.empty_form.text }}<button type="button" class="planning-icon" data-remove-task title="Удалить задачу" aria-label="Удалить задачу">×</button></div>
+            </div></template>
+            <div class="planning-editor-actions"><button type="button" class="planning-icon" data-add-task title="Добавить задачу" aria-label="Добавить задачу">+</button><button class="primary" type="submit">Сохранить план</button></div>
+        </form>
+        {% else %}
+            {% if period.order_generated_at %}<p class="planning-muted">План включён в приказ.</p>{% elif not period.accepts_plans %}<p class="planning-muted">Срок заполнения истёк. Продлить сбор планов может координатор.</p>{% else %}<p class="planning-muted">По задачам уже заполнен отчёт.</p>{% endif %}
+            <ol class="planning-task-list">{% for task in plan.tasks.all %}<li>{{ task.text|linebreaksbr }}</li>{% empty %}<li class="planning-muted">Задачи не предоставлены</li>{% endfor %}</ol>
+        {% endif %}
+    {% else %}
+        {% if plan.report_updated_at %}<p class="planning-muted">Отчёт обновлён {{ plan.report_updated_at|date:"d.m.Y H:i" }}</p>{% endif %}
+        {% if not can_report %}<p class="planning-muted">Отчёт доступен с начала выбранного месяца после завершения сбора планов, если есть задачи.</p>{% endif %}
+        <form method="post" class="form">
+            {% csrf_token %}<input type="hidden" name="revision" value="{{ plan.revision }}">
+            {{ report_set.management_form }}{{ report_set.non_form_errors }}
+            {% for task, form in report_items %}<div class="planning-report-row">
+                <h3>Задача {{ forloop.counter }}</h3><p>{{ task.text|linebreaksbr }}</p>
+                {% if can_report %}{{ form.task_id }}{{ form.task_id.errors }}{{ form.result.label_tag }}{{ form.result }}{{ form.result.errors }}
+                {% else %}<p>{{ task.result|default:"Результат не заполнен"|linebreaksbr }}</p>{% endif %}
+            </div>{% empty %}<p>В плане нет задач.</p>{% endfor %}
+            {% if can_report %}<button class="primary" type="submit">Сохранить отчёт</button>{% endif %}
+        </form>
+    {% endif %}
+</section>
+{% else %}<p>Вы не включены в состав участников этого периода.</p>{% endif %}
+{% if team %}
+<section class="planning-team"><h2>{% if can_manage %}Сотрудники{% else %}Сотрудники подразделений{% endif %}</h2>
+    <div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Сотрудник</th><th>Подразделение</th><th>План</th><th>Отчёт</th><th>Срок</th></tr></thead><tbody>
+    {% for member in team %}<tr><td><a href="{% url 'documents:planning_employee' member.employee_id %}?month={{ period.month }}&amp;year={{ period.year }}&amp;tab={{ tab }}">{{ member.full_name }}</a><small>{{ member.position }}</small></td><td>{{ member.department_name }}</td>
+        <td>{% if member.task_count %}<span class="planning-status success">✓ Задач: {{ member.task_count }}</span>{% else %}<span class="planning-status missing">✕ Не заполнен</span>{% endif %}</td>
+        <td>{{ member.results_count }} / {{ member.task_count }}</td><td>{% if member.submitted_late %}<span class="planning-status warning">После срока</span>{% else %}—{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endif %}
+{% else %}<div class="planning-empty"><h2>Сбор планов на выбранный период не запущен</h2><p>Ожидается запуск координатором.</p></div>{% endif %}
+{% endblock %}

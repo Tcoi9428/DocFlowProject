@@ -23,6 +23,9 @@ from .models import (
     PasswordResetRequest,
     RevisionRequest,
     UserProfile,
+    PlanningPeriod,
+    EmployeePlan,
+    PlanTask,
 )
 
 
@@ -35,9 +38,37 @@ class DepartmentAdmin(admin.ModelAdmin):
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ["user", "patronymic", "department", "position", "is_general_director", "phone"]
+    list_display = ["user", "patronymic", "department", "position", "is_general_director", "participates_in_planning", "phone"]
     search_fields = ["user__username", "user__first_name", "user__last_name", "patronymic", "position"]
-    list_filter = ["department", "is_general_director"]
+    list_filter = ["department", "is_general_director", "participates_in_planning"]
+
+
+class PlanningReadOnlyAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PlanningPeriod)
+class PlanningPeriodAdmin(PlanningReadOnlyAdmin):
+    list_display = ["month", "year", "original_deadline", "deadline", "order_generated_at"]
+
+
+@admin.register(EmployeePlan)
+class EmployeePlanAdmin(PlanningReadOnlyAdmin):
+    list_display = ["full_name", "period", "department_name", "submitted_at", "submitted_late"]
+    list_filter = ["period", "submitted_late"]
+    search_fields = ["full_name", "department_name"]
+
+
+@admin.register(PlanTask)
+class PlanTaskAdmin(PlanningReadOnlyAdmin):
+    list_display = ["plan", "order", "text"]
 
 
 @admin.register(CorrespondenceDepartment)
@@ -153,7 +184,8 @@ class ApprovalRouteAdmin(admin.ModelAdmin):
 class AttachmentInline(admin.TabularInline):
     model = Attachment
     extra = 0
-    readonly_fields = ["original_name", "document_version", "size", "content_hash", "uploaded_by", "created_at"]
+    can_delete = False
+    readonly_fields = ["original_name", "document_version", "size", "content_hash", "uploaded_by", "created_at", "replaced_by"]
 
 
 class ApprovalTaskInline(admin.TabularInline):
@@ -192,10 +224,13 @@ class DocumentAdmin(admin.ModelAdmin):
 
 @admin.register(Attachment)
 class AttachmentAdmin(admin.ModelAdmin):
-    list_display = ["original_name", "document", "document_version", "size", "uploaded_by", "created_at"]
+    list_display = ["original_name", "document", "document_version", "replaced_by", "size", "uploaded_by", "created_at"]
     list_filter = ["document_version", "created_at"]
     search_fields = ["original_name", "document__system_number", "content_hash"]
-    readonly_fields = ["content_hash", "size", "document_version", "created_at", "updated_at"]
+    readonly_fields = ["content_hash", "size", "document_version", "created_at", "updated_at", "replaced_by"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(DocumentApprover)

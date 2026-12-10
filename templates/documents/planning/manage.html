@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Контроль планирования | DocFlow{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/planning.css' %}?v=1">
+<div class="planning-heading"><h1>Контроль планирования</h1><a href="{% url 'documents:planning' %}{% if period %}?month={{ period.month }}&amp;year={{ period.year }}{% endif %}">Мой план и отчёт</a></div>
+<form method="get" class="planning-period-form">{{ selection.as_p }}<button type="submit">Выбрать период</button></form>
+{% if period %}
+<section class="planning-period-summary">
+    <h2>{{ period_label|capfirst }}</h2>
+    <span>Первоначальный срок: {{ period.original_deadline|date:"d.m.Y H:i" }}</span>
+    <span>Текущий срок: {{ period.deadline|date:"d.m.Y H:i" }}</span>
+    {% if period.order_generated_at %}<span class="planning-status success">Приказ сформирован · {{ period.order_generated_at|date:"d.m.Y H:i" }}</span>{% elif period.accepts_plans %}<span class="planning-status success">Сбор открыт</span>{% else %}<span class="planning-status warning">Срок истёк</span>{% endif %}
+</section>
+<dl class="planning-totals"><div><dt>Участников</dt><dd>{{ total }}</dd></div><div><dt>Предоставили план</dt><dd>{{ filled }}</dd></div><div><dt>Не предоставили</dt><dd>{{ missing }}</dd></div></dl>
+<div class="planning-coordinator-actions">
+    {% if not period.order_generated_at %}<form method="post" class="planning-period-form">{% csrf_token %}<input type="hidden" name="action" value="extend">{{ extension_form.as_p }}<button type="submit">Продлить срок</button></form>{% endif %}
+    {% if period.order_generated_at or can_generate %}<form method="post" action="{% url 'documents:planning_order' period.pk %}">{% csrf_token %}<button class="primary" type="submit">{% if period.order_generated_at %}Скачать приказ{% else %}Сформировать приказ{% endif %}</button></form>{% else %}<p class="planning-muted">Формирование приказа доступно после заполнения плана всеми участниками.</p>{% endif %}
+</div>
+<nav class="planning-tabs" aria-label="Статус заполнения">
+    <a href="?month={{ period.month }}&amp;year={{ period.year }}&amp;state=all" {% if state == 'all' %}aria-current="page"{% endif %}>Все</a>
+    <a href="?month={{ period.month }}&amp;year={{ period.year }}&amp;state=filled" {% if state == 'filled' %}aria-current="page"{% endif %}>Заполнено</a>
+    <a href="?month={{ period.month }}&amp;year={{ period.year }}&amp;state=missing" {% if state == 'missing' %}aria-current="page"{% endif %}>Не заполнено</a>
+    <a href="?month={{ period.month }}&amp;year={{ period.year }}&amp;state=late" {% if state == 'late' %}aria-current="page"{% endif %}>После срока</a>
+</nav>
+<div class="planning-table-wrap"><table class="planning-table"><thead><tr><th>Сотрудник</th><th>Подразделение</th><th>План</th><th>Отчёт</th><th>Предоставлен</th><th>Срок</th></tr></thead><tbody>
+    {% for plan in plans %}<tr><td><a href="{% url 'documents:planning_employee' plan.employee_id %}?month={{ period.month }}&amp;year={{ period.year }}">{{ plan.full_name }}</a><small>{{ plan.position }}</small></td><td>{{ plan.department_name }}</td>
+        <td>{% if plan.task_count %}<span class="planning-status success">✓ Задач: {{ plan.task_count }}</span>{% else %}<span class="planning-status missing">✕ Не заполнен</span>{% endif %}</td>
+        <td><a href="{% url 'documents:planning_employee' plan.employee_id %}?month={{ period.month }}&amp;year={{ period.year }}&amp;tab=report">{{ plan.results_count }} / {{ plan.task_count }}</a></td>
+        <td>{{ plan.submitted_at|date:"d.m.Y H:i"|default:"—" }}</td><td>{% if plan.submitted_late %}<span class="planning-status warning">После установленного срока</span>{% else %}—{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6">Нет сотрудников с выбранным статусом.</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}
+<section class="planning-launch"><h2>Запустить процесс формирования плана</h2><form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="launch">{{ launch_form.as_p }}<button class="primary" type="submit">Запустить сбор планов</button></form></section>
+{% endif %}
+{% endblock %}

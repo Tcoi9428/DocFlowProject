@@ -1,9 +1,11 @@
 {% extends "base.html" %}
-{% load user_display %}
+{% load user_display static %}
 
 {% block title %}{{ document.system_number }} | DocFlow{% endblock %}
 
 {% block content %}
+<link rel="stylesheet" href="{% static 'css/revision_files.css' %}?v=1">
+<script src="{% static 'js/revision_files.js' %}?v=1" defer></script>
 <section class="page-header">
     <div>
         <h1>{{ document.system_number }}</h1>
@@ -59,7 +61,7 @@
     <div class="panel">
         <h2>Вложения</h2>
         <ul class="file-list">
-            {% for attachment in document.attachments.all %}
+            {% for attachment in current_attachments %}
                 <li>
                     <span class="attachment-info">
                         <span class="attachment-title-row">
@@ -70,7 +72,7 @@
                             {{ attachment.size|filesizeformat }} · Добавлен {{ attachment.created_at|date:"d.m.Y H:i" }} · {{ attachment.uploaded_by|user_name }}
                         </small>
                     </span>
-                    {% if can_manage_attachments %}
+                    {% if can_manage_attachments and attachment.can_delete %}
                         <form method="post" action="{% url 'documents:delete_attachment' document.pk attachment.pk %}">
                             {% csrf_token %}
                             <button class="danger" type="submit">Удалить объект</button>
@@ -124,15 +126,7 @@
                             {{ item.form.corrections }}
                             {{ item.form.corrections.errors }}
                         </div>
-                        <div class="revision-file-field">
-                            {{ item.form.file.label_tag }}
-                            {{ item.form.file }}
-                            {% if item.form.file.help_text %}<small>{{ item.form.file.help_text }}</small>{% endif %}
-                            {{ item.form.file.errors }}
-                        </div>
-                        <div class="actions">
-                            <button class="primary" type="submit">Устранить замечание и отправить новую версию</button>
-                        </div>
+                        {% include "documents/partials/revision_files.html" with form=item.form %}
                     </form>
                 </article>
             {% endfor %}
@@ -169,10 +163,9 @@
     </div>
     <form method="post" enctype="multipart/form-data" action="{% url 'documents:resubmit_after_revision' document.pk %}" class="form revision-form revision-request-form">
         {% csrf_token %}
-        {{ revision_form.as_p }}
-        <div class="actions">
-            <button class="primary" type="submit">Устранить замечание и отправить новую версию</button>
-        </div>
+        {{ revision_form.corrections.label_tag }}
+        {{ revision_form.corrections }}
+        {% include "documents/partials/revision_files.html" with form=revision_form %}
     </form>
 </section>
 {% elif document.status == "returned" %}
@@ -201,18 +194,32 @@
                 <div class="revision-resolution">
                     <strong>Исправлено в версии {{ revision_request.resolved_in_version }}</strong>
                     <p>{{ revision_request.resolution_comment|linebreaksbr }}</p>
+                    {% for file in revision_request.resolution_attachments.all %}
+                        <div class="revision-history-file">
+                            <a class="revision-resolution-file" href="{% url 'documents:download_attachment' document.pk file.pk %}">{{ file.original_name }} · версия {{ file.document_version }}</a>
+                            {% for previous in file.previous_versions.all %}<small>Вместо: <a href="{% url 'documents:download_attachment' document.pk previous.pk %}">{{ previous.original_name }} · версия {{ previous.document_version }}</a></small>{% endfor %}
+                            <small>Файл добавлен {{ file.created_at|date:"d.m.Y H:i" }}</small>
+                        </div>
+                    {% empty %}
                     {% if revision_request.resolution_attachment %}
                         <a class="revision-resolution-file" href="{% url 'documents:download_attachment' document.pk revision_request.resolution_attachment.pk %}">
                             {{ revision_request.resolution_attachment.original_name }} · версия {{ revision_request.resolution_attachment.document_version }}
                         </a>
                         <small>Файл добавлен {{ revision_request.resolution_attachment.created_at|date:"d.m.Y H:i" }}</small>
                     {% endif %}
+                    {% endfor %}
                     <small>{% include "documents/partials/user_display.html" with person=revision_request.resolved_by %} · {{ revision_request.resolved_at|date:"d.m.Y H:i" }}</small>
                 </div>
             </article>
         {% endfor %}
     </div>
 </section>
+{% endif %}
+
+{% if archived_attachments %}
+<details class="panel revision-archive"><summary>Предыдущие редакции файлов ({{ archived_attachments|length }})</summary>
+    <ul class="file-list">{% for file in archived_attachments %}<li><span><a href="{% url 'documents:download_attachment' document.pk file.pk %}">{{ file.original_name }}</a> · версия {{ file.document_version }}<small>Заменён исправленной редакцией. Добавлен {{ file.created_at|date:"d.m.Y H:i" }}</small></span></li>{% endfor %}</ul>
+</details>
 {% endif %}
 
 {% if user_task %}

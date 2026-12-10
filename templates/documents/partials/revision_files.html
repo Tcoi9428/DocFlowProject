@@ -1,0 +1,35 @@
+<div class="actions">
+    <button class="primary" type="button" data-revision-files-open>Выбрать файлы и отправить</button>
+</div>
+<dialog class="revision-files-dialog" data-revision-files-dialog aria-labelledby="{{ form.corrections.auto_id }}-dialog-title">
+    <header class="revision-files-heading">
+        <h2 id="{{ form.corrections.auto_id }}-dialog-title">Исправленные вложения</h2>
+        <button class="revision-files-icon" type="button" data-revision-files-close title="Закрыть" aria-label="Закрыть окно вложений">×</button>
+    </header>
+    <div class="revision-files-body">
+        <h3>Заменить вложения</h3>
+        {% for row in form.replacement_rows %}
+        <div class="revision-replacement-row" data-replacement-row>
+            <label class="revision-replacement-label" for="{{ form.corrections.auto_id }}-replace-{{ row.attachment.pk }}">
+                <input type="checkbox" name="replace_attachments" value="{{ row.attachment.pk }}" id="{{ form.corrections.auto_id }}-replace-{{ row.attachment.pk }}" data-replacement-check {% if row.selected %}checked{% endif %}>
+                <span>{{ row.attachment.original_name }}<small>Версия {{ row.attachment.document_version }} · {{ row.attachment.size|filesizeformat }}</small></span>
+            </label>
+            <div class="revision-replacement-upload" data-replacement-upload>
+                {{ row.field.label_tag }}{{ row.field }}{{ row.field.errors }}
+            </div>
+        </div>
+        {% empty %}<p>У документа пока нет вложений.</p>{% endfor %}
+        <div class="revision-extra-files">
+            <h3>{{ form.file.label }}</h3>
+            <label for="{{ form.file.auto_id }}">Добавить новые файлы без замены существующих</label>
+            {{ form.file }}{{ form.file.errors }}
+        </div>
+        <p class="revision-files-note">Неотмеченные вложения останутся в карточке. Предыдущие редакции заменяемых файлов сохранятся в истории.</p>
+        <p data-revision-files-summary aria-live="polite"></p>
+        <p class="revision-files-error" data-revision-files-error role="alert" hidden></p>
+    </div>
+    <footer class="revision-files-actions">
+        <button type="button" data-revision-files-close>Отмена</button>
+        <button class="primary" type="submit">Отправить исправления</button>
+    </footer>
+</dialog>

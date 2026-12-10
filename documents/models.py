@@ -20,6 +20,70 @@ class TimeStampedModel(models.Model):
         abstract = True
 
 
+class PlanningPeriod(TimeStampedModel):
+    year = models.PositiveSmallIntegerField("Год")
+    month = models.PositiveSmallIntegerField("Месяц")
+    original_deadline = models.DateTimeField("Первоначальный срок")
+    deadline = models.DateTimeField("Текущий срок")
+    opened_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="opened_planning_periods")
+    director_signature = models.CharField("Подпись генерального директора", max_length=200)
+    order_file = models.FileField("Сформированный приказ", upload_to="planning/orders/%Y/%m/", blank=True)
+    order_generated_at = models.DateTimeField("Дата формирования приказа", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Период планирования"
+        verbose_name_plural = "Периоды планирования"
+        ordering = ["-year", "-month"]
+        permissions = [("manage_planning", "Запуск и контроль ежемесячного планирования")]
+        constraints = [
+            models.UniqueConstraint(fields=["year", "month"], name="unique_planning_period"),
+            models.CheckConstraint(condition=models.Q(month__gte=1, month__lte=12), name="planning_valid_month"),
+            models.CheckConstraint(condition=models.Q(deadline__gte=models.F("original_deadline")), name="planning_valid_deadline"),
+        ]
+
+    @property
+    def accepts_plans(self):
+        return not self.order_generated_at and timezone.now() <= self.deadline
+
+    def __str__(self):
+        return f"{self.month:02d}.{self.year}"
+
+
+class EmployeePlan(TimeStampedModel):
+    period = models.ForeignKey(PlanningPeriod, on_delete=models.PROTECT, related_name="plans")
+    employee = models.ForeignKey(User, on_delete=models.PROTECT, related_name="monthly_plans")
+    department = models.ForeignKey("Department", null=True, blank=True, on_delete=models.SET_NULL)
+    department_name = models.CharField("Подразделение на момент запуска", max_length=200, blank=True)
+    position = models.CharField("Должность на момент запуска", max_length=150, blank=True)
+    full_name = models.CharField("ФИО на момент запуска", max_length=500)
+    first_submitted_at = models.DateTimeField("Первое заполнение", null=True, blank=True)
+    submitted_at = models.DateTimeField("Последнее заполнение", null=True, blank=True)
+    submitted_late = models.BooleanField("Предоставлен после первоначального срока", default=False)
+    edited_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="edited_monthly_plans")
+    revision = models.PositiveIntegerField(default=0)
+    report_updated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "План сотрудника"
+        verbose_name_plural = "Планы сотрудников"
+        ordering = ["department_name", "full_name", "id"]
+        constraints = [models.UniqueConstraint(fields=["period", "employee"], name="unique_employee_period_plan")]
+
+    def __str__(self):
+        return f"{self.full_name}: {self.period}"
+
+
+class PlanTask(TimeStampedModel):
+    plan = models.ForeignKey(EmployeePlan, on_delete=models.CASCADE, related_name="tasks")
+    order = models.PositiveIntegerField()
+    text = models.TextField("Задача")
+    result = models.TextField("Результат работы", blank=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [models.UniqueConstraint(fields=["plan", "order"], name="unique_plan_task_order")]
+
+
 class Department(TimeStampedModel):
     name = models.CharField("Наименование", max_length=200, unique=True)
     code = models.CharField("Код", max_length=20, unique=True)
@@ -55,6 +119,10 @@ class UserProfile(TimeStampedModel):
     position = models.CharField("Должность", max_length=150, blank=True)
     is_general_director = models.BooleanField("Генеральный директор", default=False)
     phone = models.CharField("Телефон", max_length=50, blank=True)
+    participates_in_planning = models.BooleanField(
+        "Участвует в ежемесячном планировании", default=True,
+        help_text="Отключите для технических учетных записей. Генеральный директор исключается автоматически.",
+    )
 
     class Meta:
         verbose_name = "Профиль пользователя"
@@ -593,6 +661,10 @@ class Attachment(TimeStampedModel):
     size = models.PositiveBigIntegerField("Размер, байт", default=0)
     content_hash = models.CharField("Hash файла", max_length=64, blank=True)
     uploaded_by = models.ForeignKey(User, verbose_name="Кто загрузил", on_delete=models.PROTECT)
+    replaced_by = models.ForeignKey(
+        "self", verbose_name="Заменено вложением", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="previous_versions",
+    )
 
     class Meta:
         verbose_name = "Вложение"
@@ -713,6 +785,10 @@ class RevisionRequest(TimeStampedModel):
         null=True,
         blank=True,
         related_name="resolved_revision_requests",
+    )
+    resolution_attachments = models.ManyToManyField(
+        Attachment, verbose_name="Файлы с исправлениями", blank=True,
+        related_name="revision_resolutions",
     )
 
     class Meta:

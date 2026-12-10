@@ -1,0 +1,27 @@
+.revision-files-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: white; box-shadow: 0 18px 60px #0004; }
+.revision-files-dialog::backdrop { background: #17212f88; }
+.revision-files-heading, .revision-files-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
+.revision-files-heading { border-bottom: 1px solid var(--line); }
+.revision-files-heading h2 { font-size: 20px; margin: 0; }
+.revision-files-icon { width: 36px; height: 36px; padding: 0; font-size: 24px; flex: none; }
+.revision-files-body { padding: 4px 20px 12px; }
+.revision-files-body h3 { font-size: 15px; margin: 18px 0 12px; }
+.revision-replacement-row { padding: 14px 0; border-bottom: 1px solid var(--soft-line); }
+.revision-replacement-label { display: flex !important; align-items: start; gap: 12px; overflow-wrap: anywhere; }
+.revision-replacement-label input[type=checkbox] { width: 18px; height: 18px; margin-top: 2px; flex: none; }
+.revision-replacement-label small, .revision-archive small, .revision-history-file small { display: block; margin-top: 4px; color: var(--muted); }
+.revision-replacement-upload { padding: 12px 0 0 30px; }
+.revision-replacement-upload[hidden] { display: none; }
+.revision-files-dialog input[type=file] { max-width: 100%; width: 100%; margin-top: 6px; }
+.revision-extra-files { padding: 8px 0; }
+.revision-files-note { color: var(--muted); line-height: 1.5; }
+.revision-files-error { color: var(--danger); }
+.revision-files-actions { border-top: 1px solid var(--line); justify-content: flex-end; flex-wrap: wrap; }
+.revision-history-file { padding: 8px 0; overflow-wrap: anywhere; }
+.revision-archive summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+@media (max-width: 600px) {
+    .revision-files-heading, .revision-files-actions { padding: 12px; }
+    .revision-files-heading h2 { font-size: 18px; }
+    .revision-files-body { padding: 0 12px 12px; }
+    .revision-replacement-upload { padding-left: 0; }
+}

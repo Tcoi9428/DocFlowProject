@@ -62,7 +62,8 @@ class ExistingParallelRevisionMigrationTests(TransactionTestCase):
     def test_migration_enables_legacy_forms_and_preserves_workflow(self):
         executor = MigrationExecutor(connection)
         executor.migrate([self.migrate_from])
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate([self.migrate_to]))
+        latest = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
         apps = executor.loader.project_state([self.migrate_from]).apps
         OldUser = apps.get_model("auth", "User")
         OldDocument = apps.get_model("documents", "Document")
@@ -126,6 +127,7 @@ class ExistingParallelRevisionMigrationTests(TransactionTestCase):
             tasks_before,
         )
         self.assertEqual(list(RevisionRequest.objects.order_by("pk").values()), remarks_before)
+        MigrationExecutor(connection).migrate(latest)
         for pk in affected_ids:
             document = Document.objects.get(pk=pk)
             self.client.force_login(document.responsible)
@@ -143,7 +145,8 @@ class LegacyParallelRemarkMigrationTests(TransactionTestCase):
     def test_restores_only_current_unanswered_remarks(self):
         executor = MigrationExecutor(connection)
         executor.migrate([self.migrate_from])
-        self.addCleanup(lambda: MigrationExecutor(connection).migrate([self.migrate_to]))
+        latest = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
         apps = executor.loader.project_state([self.migrate_from]).apps
         OldUser = apps.get_model("auth", "User")
         OldDocument = apps.get_model("documents", "Document")
@@ -218,6 +221,7 @@ class LegacyParallelRemarkMigrationTests(TransactionTestCase):
         self.assertEqual(RevisionRequest.objects.filter(document_id=already_open.pk).count(), 1)
         self.assertFalse(RevisionRequest.objects.filter(document_id=deleted.pk).exists())
 
+        MigrationExecutor(connection).migrate(latest)
         self.client.force_login(User.objects.get(pk=owner.pk))
         response = self.client.get(f"/documents/{target.pk}/")
         self.assertEqual(response.status_code, 200)
