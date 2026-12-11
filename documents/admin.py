@@ -1,8 +1,10 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.db import transaction
 from django.utils.html import format_html
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
+from .services import log_action
 
 from .models import (
     ApprovalRoute,
@@ -224,6 +226,33 @@ class DocumentAdmin(admin.ModelAdmin):
         ("Содержание", {"fields": ["summary", "custom_data"]}),
         ("Служебное", {"fields": ["is_deleted", "archived_at", "created_at", "updated_at"]}),
     ]
+
+
+    def delete_model(self, request, obj):
+        self._delete_documents(request, Document.objects.filter(pk=obj.pk))
+
+    def delete_queryset(self, request, queryset):
+        self._delete_documents(request, queryset)
+
+    def _delete_documents(self, request, queryset):
+        with transaction.atomic():
+            documents = list(queryset.select_for_update().order_by("pk"))
+            files = list(Attachment.objects.filter(document__in=documents).exclude(file="").select_related("document"))
+            for document in documents:
+                log_action(request.user, document, AuditLog.DELETE,
+                           f"Административное удаление документа {document.system_number}: {document.title}. Удалены вложения и история согласования.", request)
+            queryset.delete()
+
+            def remove_files():
+                for attachment in files:
+                    try:
+                        attachment.file.storage.delete(attachment.file.name)
+                    except Exception:
+                        description = f"Документ {attachment.document.system_number} удалён, но файл {attachment.original_name} ({attachment.file.name}) не удалось удалить из хранилища."
+                        log_action(request.user, None, AuditLog.UPDATE, description, request)
+                        messages.warning(request, description)
+
+            transaction.on_commit(remove_files)
 
 
 @admin.register(Attachment)

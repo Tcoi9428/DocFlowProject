@@ -662,7 +662,7 @@ class Attachment(TimeStampedModel):
     content_hash = models.CharField("Hash файла", max_length=64, blank=True)
     uploaded_by = models.ForeignKey(User, verbose_name="Кто загрузил", on_delete=models.PROTECT)
     replaced_by = models.ForeignKey(
-        "self", verbose_name="Заменено вложением", on_delete=models.PROTECT,
+        "self", verbose_name="Заменено вложением", on_delete=models.RESTRICT,
         null=True, blank=True, related_name="previous_versions",
     )
     hidden_at = models.DateTimeField("Скрыто администратором", null=True, blank=True)
