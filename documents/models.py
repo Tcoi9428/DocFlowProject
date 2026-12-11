@@ -665,6 +665,8 @@ class Attachment(TimeStampedModel):
         "self", verbose_name="Заменено вложением", on_delete=models.PROTECT,
         null=True, blank=True, related_name="previous_versions",
     )
+    hidden_at = models.DateTimeField("Скрыто администратором", null=True, blank=True)
+    file_deleted_at = models.DateTimeField("Файл окончательно удалён", null=True, blank=True)
 
     class Meta:
         verbose_name = "Вложение"

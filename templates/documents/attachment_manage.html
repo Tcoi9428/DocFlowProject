@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Управление вложением | DocFlow{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/revision_files.css' %}?v=2">
+<h1>Управление вложением</h1>
+<p><a href="{% url 'documents:detail' attachment.document_id %}">{{ attachment.document.system_number }}</a> · {{ attachment.original_name }} · версия {{ attachment.document_version }}</p>
+{% if attachment.file_deleted_at %}
+<p>Файл окончательно удалён {{ attachment.file_deleted_at|date:"d.m.Y H:i" }}. В истории сохранены сведения о нём.</p>
+{% else %}
+{% if attachment.hidden_at %}<p>Файл скрыт из карточки {{ attachment.hidden_at|date:"d.m.Y H:i" }}.</p>{% endif %}
+<p>Скрытие сохраняет файл и допускает восстановление. Окончательное удаление необратимо: файл исчезнет с диска, в истории останется отметка. Восстановление прежней редакции не заменяет текущую автоматически.</p>
+<form method="post" class="form attachment-management-form">{% csrf_token %}{{ form.non_field_errors }}
+<fieldset><legend>{{ form.operation.label }}</legend>{{ form.operation.errors }}
+{% for radio in form.operation %}<label class="attachment-admin-choice">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>{% endfor %}</fieldset>
+<p>{{ form.reason.label_tag }}{{ form.reason }}{{ form.reason.errors }}</p>
+<label class="attachment-admin-choice">{{ form.confirm }}<span>{{ form.confirm.label }}</span></label>{{ form.confirm.errors }}
+<div class="actions"><button class="danger" type="submit">Выполнить действие</button><a href="{% url 'documents:detail' attachment.document_id %}">Отмена</a></div>
+</form>
+{% endif %}
+{% endblock %}

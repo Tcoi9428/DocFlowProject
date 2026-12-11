@@ -19,6 +19,11 @@
 .revision-files-actions { border-top: 1px solid var(--line); justify-content: flex-end; flex-wrap: wrap; }
 .revision-history-file { padding: 8px 0; overflow-wrap: anywhere; }
 .revision-archive summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.attachment-management-form { max-width: 760px; }
+.attachment-management-form fieldset { border: 1px solid var(--line); padding: 12px; margin: 16px 0; }
+.attachment-management-form .attachment-admin-choice { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; }
+.attachment-management-form input[type=radio], .attachment-management-form input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; }
+.attachment-management-form textarea { width: 100%; }
 @media (max-width: 600px) {
     .revision-files-heading, .revision-files-actions { padding: 12px; }
     .revision-files-heading h2 { font-size: 18px; }

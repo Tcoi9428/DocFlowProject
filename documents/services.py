@@ -624,7 +624,7 @@ def _prepare_revision_uploads(document, uploaded_files, replacements):
     if len(ids) != len(set(ids)):
         raise ValueError("Одно вложение нельзя заменить дважды.")
     current = {item.pk: item for item in document.attachments.select_for_update().filter(
-        pk__in=ids, replaced_by__isnull=True,
+        pk__in=ids, replaced_by__isnull=True, hidden_at__isnull=True, file_deleted_at__isnull=True,
     )}
     if len(current) != len(ids):
         raise ValueError("Одно из вложений уже заменено или не относится к этому документу. Обновите страницу.")

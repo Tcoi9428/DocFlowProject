@@ -2,10 +2,12 @@ from django.urls import path
 
 from . import views
 from . import planning_views
+from .attachment_management import attachment_manage
 
 app_name = "documents"
 
 urlpatterns = [
+    path("documents/<int:pk>/attachments/<int:attachment_id>/manage/", attachment_manage, name="attachment_manage"),
     path("planning/", planning_views.planning_page, name="planning"),
     path("planning/manage/", planning_views.planning_manage, name="planning_manage"),
     path("planning/employees/<int:employee_id>/", planning_views.planning_page, name="planning_employee"),

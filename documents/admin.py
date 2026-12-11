@@ -1,5 +1,8 @@
 from django.contrib import admin
 from django.utils.html import format_html
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
 
 from .models import (
     ApprovalRoute,
@@ -185,6 +188,7 @@ class AttachmentInline(admin.TabularInline):
     model = Attachment
     extra = 0
     can_delete = False
+    show_change_link = True
     readonly_fields = ["original_name", "document_version", "size", "content_hash", "uploaded_by", "created_at", "replaced_by"]
 
 
@@ -224,13 +228,30 @@ class DocumentAdmin(admin.ModelAdmin):
 
 @admin.register(Attachment)
 class AttachmentAdmin(admin.ModelAdmin):
-    list_display = ["original_name", "document", "document_version", "replaced_by", "size", "uploaded_by", "created_at"]
+    list_display = ["original_name", "document", "document_version", "replaced_by", "hidden_at", "file_deleted_at", "management_link"]
     list_filter = ["document_version", "created_at"]
     search_fields = ["original_name", "document__system_number", "content_hash"]
-    readonly_fields = ["content_hash", "size", "document_version", "created_at", "updated_at", "replaced_by"]
+    readonly_fields = ["content_hash", "size", "document_version", "created_at", "updated_at", "replaced_by", "hidden_at", "file_deleted_at"]
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        return request.user.is_active and request.user.is_superuser
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop("delete_selected", None)
+        return actions
+
+    def delete_view(self, request, object_id, extra_context=None):
+        if not self.has_delete_permission(request):
+            raise PermissionDenied
+        attachment = get_object_or_404(Attachment, pk=object_id)
+        return redirect("documents:attachment_manage", pk=attachment.document_id, attachment_id=attachment.pk)
+
+    @admin.display(description="Действия")
+    def management_link(self, obj):
+        return format_html('<a href="{}">Управление файлом</a>', reverse(
+            "documents:attachment_manage", args=[obj.document_id, obj.pk],
+        ))
 
 
 @admin.register(DocumentApprover)

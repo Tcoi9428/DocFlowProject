@@ -855,8 +855,9 @@ def document_detail(request, pk):
             "comment_form": comment_form,
             "attachment_form": attachment_form,
             "revision_form": revision_form,
-            "current_attachments": [attachment for attachment in attachments if attachment.replaced_by_id is None],
-            "archived_attachments": [attachment for attachment in attachments if attachment.replaced_by_id is not None],
+            "current_attachments": [a for a in attachments if a.replaced_by_id is None and not a.hidden_at and not a.file_deleted_at],
+            "archived_attachments": [a for a in attachments if a.replaced_by_id is not None and not a.hidden_at and not a.file_deleted_at],
+            "hidden_attachments": [a for a in attachments if a.hidden_at or a.file_deleted_at] if request.user.is_superuser else [],
             "open_revision_requests": open_revision_requests,
             "resolved_revision_requests": resolved_revision_requests,
             "parallel_revision_items": parallel_revision_items,
@@ -1058,6 +1059,11 @@ def delete_attachment(request, pk, attachment_id):
     if not can_delete:
         messages.error(request, "Нет прав на удаление вложения.")
         return redirect("documents:detail", pk=document.pk)
+    if request.user.is_superuser:
+        return redirect("documents:attachment_manage", pk=pk, attachment_id=attachment_id)
+    if attachment.hidden_at or attachment.file_deleted_at:
+        messages.error(request, "Скрытыми файлами управляет только администратор.")
+        return redirect("documents:detail", pk=pk)
     if request.method == "POST":
         if (attachment.replaced_by_id or attachment.previous_versions.exists()
                 or attachment.revision_resolutions.exists() or attachment.resolved_revision_requests.exists()):

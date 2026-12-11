@@ -505,7 +505,7 @@ class RevisionCorrectionForm(forms.Form):
 
     def __init__(self, *args, document=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.current_attachments = list(document.attachments.filter(replaced_by__isnull=True)) if document else []
+        self.current_attachments = list(document.attachments.filter(replaced_by__isnull=True, hidden_at__isnull=True, file_deleted_at__isnull=True)) if document else []
         self.fields["replace_attachments"].queryset = Attachment.objects.filter(
             pk__in=[attachment.pk for attachment in self.current_attachments],
         )

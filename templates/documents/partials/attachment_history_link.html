@@ -1,0 +1,5 @@
+{% if attachment.file and not attachment.file_deleted_at %}
+<a class="revision-resolution-file" href="{% url 'documents:download_attachment' document.pk attachment.pk %}">{{ attachment.original_name }} · версия {{ attachment.document_version }}</a>
+{% else %}
+<span>{{ attachment.original_name }} · версия {{ attachment.document_version }} · файл удалён администратором</span>
+{% endif %}
